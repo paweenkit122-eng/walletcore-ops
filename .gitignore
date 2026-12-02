@@ -1,0 +1,16 @@
+# Never commit secrets or host-specific data
+*.pem
+*.key
+*_key
+*_key.pub
+.env
+.env.*
+secrets/
+# real inventories (keep inventory.ini as a placeholder template only)
+inventory_live.ini
+# monitoring data volumes (if ever created locally)
+monitoring/**/data/
+grafana_data/
+prometheus_data/
+alertmanager_data/
+.DS_Store

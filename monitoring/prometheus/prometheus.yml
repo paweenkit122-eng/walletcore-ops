@@ -1,0 +1,32 @@
+# Prometheus configuration.
+# Docs: https://prometheus.io/docs/prometheus/latest/configuration/configuration/
+
+global:
+  scrape_interval: 15s       # how often to pull metrics
+  evaluation_interval: 15s   # how often to evaluate alert rules
+
+# Load alerting rules from this file.
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  # Prometheus scrapes itself (useful for sanity checks).
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # Host metrics: CPU, RAM, disk, network, load.
+  - job_name: node
+    static_configs:
+      - targets: ["node-exporter:9100"]
+
+  # The WalletCore API's /metrics endpoint (reached over the shared network).
+  - job_name: walletcore-api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["api:8080"]
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]

@@ -1,0 +1,71 @@
+# Alerting rules. Prometheus evaluates these on every evaluation_interval.
+# View them in Prometheus UI -> Alerts, or wire Alertmanager for notifications.
+#
+# PromQL tip: `expr` returns a value; when it matches for the `for:` duration,
+# the alert fires. `$labels` / `$value` are usable in annotations.
+
+groups:
+  - name: walletcore-service
+    rules:
+      # The API stopped responding to scrapes.
+      - alert: ApiDown
+        expr: up{job="walletcore-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "WalletCore API is down"
+          description: "Prometheus has been unable to scrape the API for >1m."
+
+      # 95th-percentile latency over the last 5 minutes is above 500ms.
+      - alert: HighRequestLatency
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le, route) (rate(http_request_duration_seconds_bucket[5m]))
+          ) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p95 latency > 500ms on {{ $labels.route }}"
+          description: "Route {{ $labels.route }} is slow (p95 {{ $value | humanizeDuration }})."
+
+      # More than 5% of requests are returning 5xx.
+      - alert: HighErrorRate
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[5m]))
+          / sum(rate(http_requests_total[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "5xx error rate above 5%"
+
+  - name: host-resources
+    rules:
+      - alert: HighCpuUsage
+        expr: 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High CPU usage (>85%) on {{ $labels.instance }}"
+
+      - alert: HighMemoryUsage
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 90
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High memory usage (>90%) on {{ $labels.instance }}"
+
+      - alert: LowDiskSpace
+        expr: |
+          (node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"}
+           / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs"}) * 100 < 15
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Low disk space (<15% free) on {{ $labels.mountpoint }}"

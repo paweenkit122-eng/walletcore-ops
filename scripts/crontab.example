@@ -1,0 +1,13 @@
+# WalletCore scheduled jobs.
+# Install for the current user:   crontab crontab.example
+# List what's installed:          crontab -l
+# Edit live:                       crontab -e
+#
+# Field order:  minute hour day-of-month month day-of-week  command
+
+# Nightly PostgreSQL backup at 02:00, appending output to a log.
+0 2 * * * $HOME/walletcore-ops/scripts/pg_backup.sh >> $HOME/backups/backup.log 2>&1
+
+# NOTE: cron does not expand $HOME in the schedule line on every system.
+# If backups don't run, use an absolute path instead, e.g.:
+# 0 2 * * * /home/ubuntu/walletcore-ops/scripts/pg_backup.sh >> /home/ubuntu/backups/backup.log 2>&1

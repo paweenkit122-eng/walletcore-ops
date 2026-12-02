@@ -1,0 +1,67 @@
+# Monitoring stack: Prometheus + Grafana + node-exporter.
+# Runs ALONGSIDE your WalletCore compose on the same VM.
+#
+# IMPORTANT: Prometheus needs to reach the WalletCore API container by name.
+# We do that by joining WalletCore's docker network as an "external" network.
+# Check the real network name on the VM with:  docker network ls
+# (it is usually <folder>_default, e.g. walletcore_default).
+#
+# Start:  docker compose up -d
+# Stop:   docker compose down        (data is kept in named volumes)
+
+services:
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    restart: unless-stopped
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"
+    ports:
+      - "127.0.0.1:9090:9090"   # bound to localhost only; reach via SSH tunnel
+    networks:
+      - monitoring
+      - walletcore
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    restart: unless-stopped
+    pid: host
+    command:
+      - "--path.rootfs=/host"
+      - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|run)($$|/)"
+    volumes:
+      - /:/host:ro,rslave
+    networks:
+      - monitoring
+    # No published port: Prometheus scrapes it in-network at node-exporter:9100.
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin     # CHANGE THIS on first login
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"   # bound to localhost only; reach via SSH tunnel
+    networks:
+      - monitoring
+
+volumes:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  monitoring:
+  walletcore:
+    external: true
+    name: walletcore_default    # <-- verify with `docker network ls`

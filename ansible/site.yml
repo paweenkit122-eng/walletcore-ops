@@ -1,0 +1,91 @@
+---
+# Provisions a fresh Ubuntu host for the WalletCore stack, reproducibly.
+# This is the "do it again without clicking" version of the manual runbook:
+# packages, Docker, firewall, backup script and the nightly cron job.
+#
+# Run:  ansible-playbook -i inventory.ini site.yml
+#
+# (Deploying the app + monitoring themselves is still `docker compose up`,
+#  shown in RUNBOOK.md — this playbook prepares the host they run on.)
+
+- name: Provision WalletCore host
+  hosts: walletcore
+  become: true
+
+  vars:
+    deploy_user: "{{ ansible_user }}"
+    ops_dir: "/home/{{ ansible_user }}/walletcore-ops"
+    backup_dir: "/home/{{ ansible_user }}/backups"
+
+  tasks:
+    - name: Install base packages
+      ansible.builtin.apt:
+        name:
+          - ca-certificates
+          - curl
+          - ufw
+          - nginx
+          - cron
+        update_cache: true
+        state: present
+
+    - name: Install Docker via the official convenience script
+      ansible.builtin.shell: curl -fsSL https://get.docker.com | sh
+      args:
+        creates: /usr/bin/docker
+
+    - name: Add the deploy user to the docker group
+      ansible.builtin.user:
+        name: "{{ deploy_user }}"
+        groups: docker
+        append: true
+
+    - name: UFW — default deny incoming
+      community.general.ufw:
+        direction: incoming
+        policy: deny
+
+    - name: UFW — default allow outgoing
+      community.general.ufw:
+        direction: outgoing
+        policy: allow
+
+    - name: UFW — allow SSH/HTTP/HTTPS
+      community.general.ufw:
+        rule: allow
+        port: "{{ item }}"
+        proto: tcp
+      loop:
+        - "22"
+        - "80"
+        - "443"
+
+    - name: UFW — enable
+      community.general.ufw:
+        state: enabled
+
+    - name: Ensure ops + backup directories exist
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: "{{ deploy_user }}"
+        group: "{{ deploy_user }}"
+        mode: "0755"
+      loop:
+        - "{{ ops_dir }}/scripts"
+        - "{{ backup_dir }}"
+
+    - name: Install the backup script
+      ansible.builtin.copy:
+        src: ../scripts/pg_backup.sh
+        dest: "{{ ops_dir }}/scripts/pg_backup.sh"
+        owner: "{{ deploy_user }}"
+        mode: "0755"
+
+    - name: Schedule the nightly PostgreSQL backup (02:00)
+      ansible.builtin.cron:
+        name: walletcore-pg-backup
+        user: "{{ deploy_user }}"
+        minute: "0"
+        hour: "2"
+        job: "{{ ops_dir }}/scripts/pg_backup.sh >> {{ backup_dir }}/backup.log 2>&1"

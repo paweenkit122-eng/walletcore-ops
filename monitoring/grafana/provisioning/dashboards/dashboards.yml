@@ -1,0 +1,13 @@
+# Tells Grafana to auto-load any dashboard JSON found in /etc/grafana/dashboards.
+# So walletcore.json shows up automatically on startup — no manual import.
+apiVersion: 1
+
+providers:
+  - name: walletcore
+    orgId: 1
+    folder: WalletCore
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /etc/grafana/dashboards
